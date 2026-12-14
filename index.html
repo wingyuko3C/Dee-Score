@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>鋤大Dee記數</title>
+  <style>
+    :root {
+      --bg: #f4f1ea;
+      --card: #fffdf8;
+      --ink: #1c1a17;
+      --muted: #6b645c;
+      --line: #e4ddd2;
+      --accent: #1f4d3a;
+      --danger: #8d2b2b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding: 16px 14px 40px;
+    }
+    main { max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 26px; margin: 4px 0 6px; }
+    h2 { font-size: 18px; margin: 0 0 12px; }
+    p { line-height: 1.45; }
+    .lead { color: var(--muted); margin: 0 0 16px; }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      font-size: 18px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--ink);
+    }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid3 { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 560px) { .grid3 { grid-template-columns: 1fr 1fr 1fr; } }
+    .winners { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+    button {
+      font: inherit;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 12px 10px;
+      min-height: 46px;
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); width: 100%; font-weight: 650; }
+    button.winner.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.danger { color: var(--danger); }
+    button.linkish { padding: 8px 10px; min-height: 38px; }
+    .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+    .error { color: var(--danger); margin: 8px 0 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    th, td { border-bottom: 1px solid var(--line); padding: 8px 4px; text-align: center; }
+    th:first-child, td:first-child { text-align: left; }
+    .score {
+      display: inline-block;
+      min-width: 36px;
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    .hint { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+    .hist { border-top: 1px solid var(--line); padding: 10px 0; }
+    .hist:first-child { border-top: 0; padding-top: 0; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>鋤大Dee記數</h1>
+    <p class="lead">每鋪選擇勝出者，並填寫其餘三位玩家已計算好的隻數。炒數、連勝及結餘會自動計算。</p>
+
+    <section>
+      <h2>玩家設定</h2>
+      <div class="grid2">
+        <div><label for="n0">玩家 1</label><input id="n0" type="text" /></div>
+        <div><label for="n1">玩家 2</label><input id="n1" type="text" /></div>
+        <div><label for="n2">玩家 3</label><input id="n2" type="text" /></div>
+        <div><label for="n3">玩家 4</label><input id="n3" type="text" /></div>
+      </div>
+      <div style="margin-top:10px">
+        <label for="mult">倍數</label>
+        <input id="mult" type="number" inputmode="decimal" />
+      </div>
+    </section>
+
+    <section>
+      <h2>記錄本鋪</h2>
+      <label>本鋪勝出者</label>
+      <div class="winners" id="winners"></div>
+      <p class="hint" style="margin-top:0">請填寫其餘三位玩家已計算好的隻數。A 及 2 已按兩隻計算，此處毋須再乘炒。</p>
+      <div class="grid3" id="losers"></div>
+      <p class="error hidden" id="error"></p>
+      <div style="margin-top:12px">
+        <button class="primary" id="add" type="button">記錄此鋪</button>
+      </div>
+    </section>
+
+    <section id="logSection" class="hidden">
+      <div class="row">
+        <h2>各鋪記錄</h2>
+        <button class="linkish" id="undo" type="button">刪除上一鋪</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead id="logHead"></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="settleSection" class="hidden">
+      <h2>結算</h2>
+      <div style="overflow-x:auto">
+        <table>
+          <thead id="settleHead"></thead>
+          <tbody id="settleBody"></tbody>
+        </table>
+      </div>
+      <p class="hint">輸贏單位＝其他三位玩家的總隻數 − 3 × 自己的總隻數。結餘＝輸贏單位 × 倍數。</p>
+      <div style="margin-top:12px">
+        <button class="primary" id="reset" type="button">重設並儲存本場</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>歷史紀錄</h2>
+      <div id="history"></div>
+    </section>
+  </main>
+
+  <script>
+    const KEY = "dee-score-v1";
+    const DEFAULT_NAMES = ["Siu/LOK", "MATT", "YU", "COL"];
+
+    function load() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    const saved = load() || {};
+    const state = {
+      names: Array.isArray(saved.names) && saved.names.length === 4 ? saved.names : DEFAULT_NAMES.slice(),
+      multiplier: saved.multiplier != null ? String(saved.multiplier) : "3",
+      winner: 0,
+      unitsIn: ["", "", "", ""],
+      hands: Array.isArray(saved.hands) ? saved.hands : [],
+      history: Array.isArray(saved.history) ? saved.history : [],
+      openHistory: null
+    };
+
+    function persist() {
+      localStorage.setItem(KEY, JSON.stringify({
+        names: state.names,
+        multiplier: state.multiplier,
+        hands: state.hands,
+        history: state.history
+      }));
+    }
+
+    function displayNames(names) {
+      return names.map((name, i) => (String(name || "").trim() || ("玩家 " + (i + 1))));
+    }
+
+    function scoreOf(units) {
+      if (units <= 7) return units;
+      if (units <= 9) return units * 2;
+      if (units <= 12) return units * 3;
+      if (units === 13) return units * 4;
+      return units * 5;
+    }
+
+    function scoreHands(hands) {
+      let prev = null;
+      let streak = 0;
+      return hands.map((hand) => {
+        if (hand.winner === prev) streak += 1;
+        else streak = 1;
+        prev = hand.winner;
+        const scores = [0, 0, 0, 0];
+        scores[hand.winner] = streak === 1 ? 0 : -3 * (streak - 1);
+        hand.units.forEach((value, index) => {
+          if (index === hand.winner) return;
+          scores[index] = scoreOf(Number(value));
+        });
+        return scores;
+      });
+    }
+
+    function settle(hands, multiplier) {
+      const scored = scoreHands(hands);
+      const totals = [0, 1, 2, 3].map((i) => scored.reduce((sum, row) => sum + row[i], 0));
+      const units = totals.map((own, i) => totals.reduce((sum, value, other) => other === i ? sum : sum + value, 0) - 3 * own);
+      const stake = Number(multiplier);
+      const balances = units.map((value) => Number.isFinite(stake) ? value * stake : 0);
+      return { scored, totals, units, balances };
+    }
+
+    function paint(score) {
+      const span = document.createElement("span");
+      span.className = "score";
+      span.textContent = String(score);
+      if (score < 0) { span.style.background = "#b7e1cd"; span.style.color = "#111"; }
+      else if (score === 0) { span.style.color = "#3c78d8"; span.style.fontWeight = "700"; }
+      else if (score >= 15 && score <= 29) { span.style.background = "#ffff00"; span.style.color = "#111"; }
+      else if (score >= 30 && score <= 51) { span.style.background = "#ff0000"; span.style.color = "#fff"; }
+      else if (score === 52) { span.style.background = "#ff00ff"; span.style.color = "#111"; }
+      else if (score > 52) { span.style.background = "#85200c"; span.style.color = "#fff"; }
+      return span;
+    }
+
+    function el(tag, text) {
+      const node = document.createElement(tag);
+      if (text != null) node.textContent = text;
+      return node;
+    }
+
+    function renderTableHead(target, labels) {
+      target.innerHTML = "";
+      const tr = document.createElement("tr");
+      labels.forEach((label) => tr.appendChild(el("th", label)));
+      target.appendChild(tr);
+    }
+
+    function renderLog(hands, names, head, body, allowDelete) {
+      const namesShown = displayNames(names);
+      renderTableHead(head, ["鋪數"].concat(namesShown).concat(allowDelete ? ["操作"] : []));
+      body.innerHTML = "";
+      const scored = scoreHands(hands);
+      scored.forEach((row, handIndex) => {
+        const tr = document.createElement("tr");
+        tr.appendChild(el("td", String(handIndex + 1)));
+        row.forEach((score) => {
+          const td = document.createElement("td");
+          td.appendChild(paint(score));
+          tr.appendChild(td);
+        });
+        if (allowDelete) {
+          const td = document.createElement("td");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "linkish danger";
+          btn.textContent = "刪除";
+          btn.addEventListener("click", () => {
+            state.hands.splice(handIndex, 1);
+            persist();
+            render();
+          });
+          td.appendChild(btn);
+          tr.appendChild(td);
+        }
+        body.appendChild(tr);
+      });
+    }
+
+    function renderSettle(hands, names, multiplier, head, body) {
+      const namesShown = displayNames(names);
+      const result = settle(hands, multiplier);
+      renderTableHead(head, [""].concat(namesShown));
+      body.innerHTML = "";
+      [["總隻數", result.totals], ["輸贏單位", result.units], ["結餘", result.balances]].forEach((pair) => {
+        const tr = document.createElement("tr");
+        tr.appendChild(el("td", pair[0]));
+        pair[1].forEach((value) => tr.appendChild(el("td", String(value))));
+        body.appendChild(tr);
+      });
+    }
+
+    function formatTime(iso) {
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return d.toLocaleString("zh-HK", { timeZone: "Asia/Hong_Kong", hour12: false });
+    }
+
+    function renderHistory() {
+      const box = document.getElementById("history");
+      box.innerHTML = "";
+      if (!state.history.length) {
+        box.appendChild(el("p", "尚未儲存任何場次。"));
+        box.lastChild.className = "muted";
+        return;
+      }
+      state.history.forEach((session, index) => {
+        const wrap = el("div");
+        wrap.className = "hist";
+        const title = el("div", formatTime(session.savedAt) + "　" + session.hands.length + " 鋪");
+        wrap.appendChild(title);
+        const names = el("div", displayNames(session.names).join("、") + "　倍數 " + session.multiplier);
+        names.className = "muted";
+        wrap.appendChild(names);
+        const actions = el("div");
+        actions.style.marginTop = "8px";
+        actions.style.display = "flex";
+        actions.style.gap = "8px";
+        const view = document.createElement("button");
+        view.type = "button";
+        view.className = "linkish";
+        view.textContent = state.openHistory === index ? "收起" : "查看";
+        view.addEventListener("click", () => {
+          state.openHistory = state.openHistory === index ? null : index;
+          renderHistory();
+        });
+        actions.appendChild(view);
+        wrap.appendChild(actions);
+        if (state.openHistory === index) {
+          const logHead = document.createElement("thead");
+          const logBody = document.createElement("tbody");
+          const log = document.createElement("table");
+          log.appendChild(logHead);
+          log.appendChild(logBody);
+          log.style.marginTop = "8px";
+          renderLog(session.hands, session.names, logHead, logBody, false);
+          wrap.appendChild(log);
+          const settleHead = document.createElement("thead");
+          const settleBody = document.createElement("tbody");
+          const settleTable = document.createElement("table");
+          settleTable.appendChild(settleHead);
+          settleTable.appendChild(settleBody);
+          settleTable.style.marginTop = "8px";
+          renderSettle(session.hands, session.names, session.multiplier, settleHead, settleBody);
+          wrap.appendChild(settleTable);
+        }
+        box.appendChild(wrap);
+      });
+    }
+
+    function render() {
+      for (let i = 0; i < 4; i++) {
+        const input = document.getElementById("n" + i);
+        if (document.activeElement !== input) input.value = state.names[i];
+      }
+      const mult = document.getElementById("mult");
+      if (document.activeElement !== mult) mult.value = state.multiplier;
+
+      const names = displayNames(state.names);
+      const winners = document.getElementById("winners");
+      winners.innerHTML = "";
+      names.forEach((name, index) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "winner" + (state.winner === index ? " on" : "");
+        btn.textContent = name;
+        btn.addEventListener("click", () => {
+          state.winner = index;
+          render();
+        });
+        winners.appendChild(btn);
+      });
+
+      const losers = document.getElementById("losers");
+      losers.innerHTML = "";
+      [0, 1, 2, 3].filter((i) => i !== state.winner).forEach((index) => {
+        const wrap = el("div");
+        const lab = el("label", names[index] + " 的隻數");
+        lab.htmlFor = "u" + index;
+        const input = document.createElement("input");
+        input.id = "u" + index;
+        input.type = "number";
+        input.inputMode = "numeric";
+        input.placeholder = "1–21";
+        input.value = state.unitsIn[index];
+        input.addEventListener("input", () => { state.unitsIn[index] = input.value; });
+        wrap.appendChild(lab);
+        wrap.appendChild(input);
+        losers.appendChild(wrap);
+      });
+
+      const hasHands = state.hands.length > 0;
+      document.getElementById("logSection").classList.toggle("hidden", !hasHands);
+      document.getElementById("settleSection").classList.toggle("hidden", !hasHands);
+      if (hasHands) {
+        renderLog(state.hands, state.names, document.getElementById("logHead"), document.getElementById("logBody"), true);
+        renderSettle(state.hands, state.names, state.multiplier, document.getElementById("settleHead"), document.getElementById("settleBody"));
+      }
+      renderHistory();
+    }
+
+    for (let i = 0; i < 4; i++) {
+      document.getElementById("n" + i).addEventListener("input", (e) => {
+        state.names[i] = e.target.value;
+        persist();
+        render();
+      });
+    }
+    document.getElementById("mult").addEventListener("input", (e) => {
+      state.multiplier = e.target.value;
+      persist();
+      render();
+    });
+
+    document.getElementById("add").addEventListener("click", () => {
+      const err = document.getElementById("error");
+      const names = displayNames(state.names);
+      for (let i = 0; i < 4; i++) {
+        if (i === state.winner) continue;
+        const raw = String(state.unitsIn[i] || "").trim();
+        const n = Number(raw);
+        if (raw === "" || !Number.isInteger(n) || n < 1 || n > 21) {
+          err.textContent = "請輸入 " + names[i] + " 的隻數，須為 1 至 21 的整數。";
+          err.classList.remove("hidden");
+          return;
+        }
+      }
+      state.hands.push({ winner: state.winner, units: state.unitsIn.slice() });
+      state.unitsIn = ["", "", "", ""];
+      err.classList.add("hidden");
+      persist();
+      render();
+    });
+
+    document.getElementById("undo").addEventListener("click", () => {
+      state.hands.pop();
+      persist();
+      render();
+    });
+
+    document.getElementById("reset").addEventListener("click", () => {
+      if (!state.hands.length) return;
+      if (!confirm("重設本場？本場紀錄會先儲存到歷史紀錄。")) return;
+      state.history.unshift({
+        savedAt: new Date().toISOString(),
+        names: state.names.slice(),
+        multiplier: state.multiplier,
+        hands: state.hands.map((hand) => ({ winner: hand.winner, units: hand.units.slice() }))
+      });
+      state.hands = [];
+      state.unitsIn = ["", "", "", ""];
+      state.openHistory = 0;
+      persist();
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
