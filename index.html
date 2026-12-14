@@ -78,6 +78,10 @@
     .hist:first-child { border-top: 0; padding-top: 0; }
     .muted { color: var(--muted); font-size: 13px; }
     .hidden { display: none; }
+    .hist-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .edit-box { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+    .edit-hand { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; }
+    .edit-hand h3 { font-size: 15px; margin: 0 0 8px; }
   </style>
 </head>
 <body>
@@ -166,7 +170,8 @@
       unitsIn: ["", "", "", ""],
       hands: Array.isArray(saved.hands) ? saved.hands : [],
       history: Array.isArray(saved.history) ? saved.history : [],
-      openHistory: null
+      openHistory: null,
+      editing: null
     };
 
     function persist() {
@@ -292,6 +297,183 @@
       return d.toLocaleString("zh-HK", { timeZone: "Asia/Hong_Kong", hour12: false });
     }
 
+    function cloneSession(session) {
+      return {
+        savedAt: session.savedAt,
+        names: session.names.slice(),
+        multiplier: String(session.multiplier),
+        hands: session.hands.map((hand) => ({
+          winner: hand.winner,
+          units: [0, 1, 2, 3].map((i) => hand.units[i] == null ? "" : String(hand.units[i]))
+        }))
+      };
+    }
+
+    function startEdit(index) {
+      state.editing = { index: index, draft: cloneSession(state.history[index]), error: "" };
+      state.openHistory = index;
+      renderHistory();
+    }
+
+    function validateDraft(draft) {
+      const names = displayNames(draft.names);
+      for (let h = 0; h < draft.hands.length; h++) {
+        const hand = draft.hands[h];
+        for (let i = 0; i < 4; i++) {
+          if (i === hand.winner) continue;
+          const raw = String(hand.units[i] || "").trim();
+          const n = Number(raw);
+          if (raw === "" || !Number.isInteger(n) || n < 1 || n > 21) {
+            return "第 " + (h + 1) + " 鋪：請輸入 " + names[i] + " 的隻數，須為 1 至 21 的整數。";
+          }
+        }
+      }
+      const mult = String(draft.multiplier || "").trim();
+      if (mult === "" || !Number.isFinite(Number(mult))) return "請輸入有效的倍數。";
+      return "";
+    }
+
+    function renderEditor(sessionIndex, wrap) {
+      const draft = state.editing.draft;
+      const box = el("div");
+      box.className = "edit-box";
+      box.appendChild(el("div", "修改此場紀錄"));
+
+      const grid = el("div");
+      grid.className = "grid2";
+      grid.style.marginTop = "8px";
+      for (let i = 0; i < 4; i++) {
+        const field = el("div");
+        field.appendChild(el("label", "玩家 " + (i + 1)));
+        const input = document.createElement("input");
+        input.type = "text";
+        input.value = draft.names[i];
+        input.addEventListener("input", () => { draft.names[i] = input.value; });
+        field.appendChild(input);
+        grid.appendChild(field);
+      }
+      const multField = el("div");
+      multField.appendChild(el("label", "倍數"));
+      const mult = document.createElement("input");
+      mult.type = "number";
+      mult.inputMode = "decimal";
+      mult.value = draft.multiplier;
+      mult.addEventListener("input", () => { draft.multiplier = mult.value; });
+      multField.appendChild(mult);
+      grid.appendChild(multField);
+      box.appendChild(grid);
+
+      draft.hands.forEach((hand, handIndex) => {
+        const card = el("div");
+        card.className = "edit-hand";
+        const head = el("div");
+        head.className = "row";
+        head.appendChild(el("h3", "第 " + (handIndex + 1) + " 鋪"));
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "linkish danger";
+        del.textContent = "刪除此鋪";
+        del.addEventListener("click", () => {
+          draft.hands.splice(handIndex, 1);
+          state.editing.error = "";
+          renderHistory();
+        });
+        head.appendChild(del);
+        card.appendChild(head);
+        card.appendChild(el("label", "本鋪勝出者"));
+        const winners = el("div");
+        winners.className = "winners";
+        const names = displayNames(draft.names);
+        names.forEach((name, player) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "winner" + (hand.winner === player ? " on" : "");
+          btn.textContent = name;
+          btn.addEventListener("click", () => {
+            hand.winner = player;
+            renderHistory();
+          });
+          winners.appendChild(btn);
+        });
+        card.appendChild(winners);
+        const losers = el("div");
+        losers.className = "grid3";
+        [0, 1, 2, 3].filter((i) => i !== hand.winner).forEach((player) => {
+          const field = el("div");
+          field.appendChild(el("label", names[player] + " 的隻數"));
+          const input = document.createElement("input");
+          input.type = "number";
+          input.inputMode = "numeric";
+          input.placeholder = "1–21";
+          input.value = hand.units[player];
+          input.addEventListener("input", () => { hand.units[player] = input.value; });
+          field.appendChild(input);
+          losers.appendChild(field);
+        });
+        card.appendChild(losers);
+        box.appendChild(card);
+      });
+
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "linkish";
+      add.style.marginTop = "10px";
+      add.textContent = "新增一鋪";
+      add.addEventListener("click", () => {
+        draft.hands.push({ winner: 0, units: ["", "", "", ""] });
+        state.editing.error = "";
+        renderHistory();
+      });
+      box.appendChild(add);
+
+      if (state.editing.error) {
+        const err = el("p", state.editing.error);
+        err.className = "error";
+        box.appendChild(err);
+      }
+
+      const actions = el("div");
+      actions.className = "hist-actions";
+      const save = document.createElement("button");
+      save.type = "button";
+      save.className = "linkish";
+      save.textContent = "儲存修改";
+      save.addEventListener("click", () => {
+        const message = validateDraft(draft);
+        if (message) {
+          state.editing.error = message;
+          renderHistory();
+          return;
+        }
+        const hands = draft.hands.map((hand) => ({
+          winner: hand.winner,
+          units: hand.units.map((value, i) => i === hand.winner ? "" : String(value).trim())
+        }));
+        state.history[sessionIndex] = {
+          savedAt: draft.savedAt,
+          names: draft.names.slice(),
+          multiplier: String(draft.multiplier).trim(),
+          hands: hands
+        };
+        state.editing = null;
+        state.openHistory = sessionIndex;
+        persist();
+        render();
+      });
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "linkish";
+      cancel.textContent = "取消";
+      cancel.addEventListener("click", () => {
+        state.editing = null;
+        renderHistory();
+      });
+      actions.appendChild(save);
+      actions.appendChild(cancel);
+      box.appendChild(actions);
+      wrap.appendChild(box);
+    }
+
     function renderHistory() {
       const box = document.getElementById("history");
       box.innerHTML = "";
@@ -303,26 +485,54 @@
       state.history.forEach((session, index) => {
         const wrap = el("div");
         wrap.className = "hist";
-        const title = el("div", formatTime(session.savedAt) + "　" + session.hands.length + " 鋪");
+        const editingHere = state.editing && state.editing.index === index;
+        const shown = editingHere ? state.editing.draft : session;
+        const title = el("div", formatTime(session.savedAt) + "　" + shown.hands.length + " 鋪");
         wrap.appendChild(title);
-        const names = el("div", displayNames(session.names).join("、") + "　倍數 " + session.multiplier);
+        const names = el("div", displayNames(shown.names).join("、") + "　倍數 " + shown.multiplier);
         names.className = "muted";
         wrap.appendChild(names);
         const actions = el("div");
-        actions.style.marginTop = "8px";
-        actions.style.display = "flex";
-        actions.style.gap = "8px";
+        actions.className = "hist-actions";
         const view = document.createElement("button");
         view.type = "button";
         view.className = "linkish";
         view.textContent = state.openHistory === index ? "收起" : "查看";
         view.addEventListener("click", () => {
           state.openHistory = state.openHistory === index ? null : index;
+          if (state.openHistory !== index && state.editing && state.editing.index === index) state.editing = null;
           renderHistory();
         });
         actions.appendChild(view);
+        if (!editingHere) {
+          const edit = document.createElement("button");
+          edit.type = "button";
+          edit.className = "linkish";
+          edit.textContent = "修改";
+          edit.addEventListener("click", () => startEdit(index));
+          actions.appendChild(edit);
+        }
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "linkish danger";
+        remove.textContent = "刪除";
+        remove.addEventListener("click", () => {
+          if (!confirm("刪除此場歷史紀錄？刪除後無法復原。")) return;
+          state.history.splice(index, 1);
+          if (state.editing) {
+            if (state.editing.index === index) state.editing = null;
+            else if (state.editing.index > index) state.editing.index -= 1;
+          }
+          if (state.openHistory === index) state.openHistory = null;
+          else if (state.openHistory != null && state.openHistory > index) state.openHistory -= 1;
+          persist();
+          renderHistory();
+        });
+        actions.appendChild(remove);
         wrap.appendChild(actions);
-        if (state.openHistory === index) {
+        if (editingHere) {
+          renderEditor(index, wrap);
+        } else if (state.openHistory === index) {
           const logHead = document.createElement("thead");
           const logBody = document.createElement("tbody");
           const log = document.createElement("table");
